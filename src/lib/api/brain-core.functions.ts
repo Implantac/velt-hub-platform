@@ -5,6 +5,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { WORKSPACE_EDIT_ROLES } from "@/lib/workspace/permissions";
+import { requireWorkspaceRole } from "./_workspace";
 import type { Json } from "./_types";
 import {
   loadContext,
@@ -81,6 +83,7 @@ function enrichWithAI(answer: BrainAnswer, ai: PersistedAI | null): BrainAnswer 
 }
 
 const wsInput = z.object({ workspaceId: z.string().uuid() });
+const BRAIN_READ_ROLES = ["owner", "admin", "editor", "viewer"] as const;
 
 /** Compute a fresh snapshot, persist it, invalidate cached answers. */
 export const brainSnapshot = createServerFn({ method: "POST" })
@@ -88,13 +91,14 @@ export const brainSnapshot = createServerFn({ method: "POST" })
   .inputValidator((i) => wsInput.parse(i))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
+    await requireWorkspaceRole(supabase, data.workspaceId, userId, WORKSPACE_EDIT_ROLES);
     // Brain-3: load context ONCE, reuse for snapshot + AI insights.
     const ctx = await loadContext(supabase, data.workspaceId, userId);
     const reports = runEngines(ctx);
     const scores = computeScores(ctx, reports);
     const signals = aggregateSignals(reports);
 
-    const ai = await runAIInsights(ctx, reports, scores);
+    const ai = await runAIInsights(ctx, reports, scores, supabase);
     const enrichedSnapshot = {
       user: reports.user.facts,
       business: reports.business.facts,
@@ -161,6 +165,7 @@ export const brainAsk = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
+    await requireWorkspaceRole(supabase, data.workspaceId, userId, BRAIN_READ_ROLES);
 
     if (!data.forceRefresh) {
       const { data: cached } = await supabase
@@ -200,6 +205,7 @@ export const brainAskAll = createServerFn({ method: "POST" })
   .inputValidator((i) => wsInput.parse(i))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
+    await requireWorkspaceRole(supabase, data.workspaceId, userId, BRAIN_READ_ROLES);
     const ctx = await loadContext(supabase, data.workspaceId, userId);
     const reports = runEngines(ctx);
     const scores = computeScores(ctx, reports);

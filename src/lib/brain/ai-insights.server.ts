@@ -6,6 +6,9 @@
  *
  * Server-only (`.server.ts`) — never imported from the client.
  */
+import { z } from "zod";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
 import { callAITool } from "@/lib/api/_ai-gateway.server";
 import type { BrainContext, EngineReport } from "./types";
 
@@ -17,6 +20,24 @@ export interface BrainAIInsights {
   pivotAdvice?: string | null; // conselho sobre pivot, se relevante
   model: string; // qual modelo respondeu
 }
+const brainAIOutputSchema: z.ZodType<Omit<BrainAIInsights, "model">> = z
+  .object({
+    narrative: z.string().trim().min(1).max(2000),
+    blueprintGaps: z.array(z.string().trim().min(1).max(500)).max(4),
+    opportunityRationales: z
+      .array(
+        z
+          .object({
+            id: z.string().trim().min(1).max(200),
+            why: z.string().trim().min(1).max(1000),
+          })
+          .strict(),
+      )
+      .max(5),
+    trustNotes: z.array(z.string().trim().min(1).max(500)).max(3),
+    pivotAdvice: z.string().trim().max(1000).nullable().optional(),
+  })
+  .strict();
 
 const SYSTEM = `Você é o VELT Brain, um copiloto estratégico de marca digital.
 Responda SEMPRE em português do Brasil, tom direto e específico ao perfil do usuário.
@@ -135,11 +156,14 @@ export async function runAIInsights(
   ctx: BrainContext,
   reports: Record<string, EngineReport>,
   scores: Record<string, number>,
+  supabase: SupabaseClient<Database>,
 ): Promise<BrainAIInsights | null> {
   try {
     const { data, model } = await callAITool<Omit<BrainAIInsights, "model">>({
       system: SYSTEM,
       user: `Analise este contexto e produza insights estruturados:\n${buildPrompt(ctx, reports, scores)}`,
+      outputSchema: brainAIOutputSchema,
+      usage: { supabase, workspaceId: ctx.workspaceId, userId: ctx.userId },
       toolName: "emit_brain_insights",
       toolDescription: "Devolve insights estruturados do VELT Brain em PT-BR.",
       parameters: PARAMS,

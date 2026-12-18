@@ -230,14 +230,14 @@ export async function runAnalyticsSync(
   }
   let channels: ChannelRow[];
   try {
-    let query = supabaseAdmin
-      .from("channels")
-      .select("id, workspace_id, platform, external_id, metadata, status")
-      .eq("status", "connected")
-      .limit(limit);
-    if (opts.workspaceId) query = query.eq("workspace_id", opts.workspaceId);
-    const { data, error } = await query;
-    if (error || !Array.isArray(data)) throw new Error("unconfirmed read");
+    // The transaction durably advances a per-scope round-robin cursor. A slow,
+    // unsupported or unhealthy channel cannot keep the same first page at the
+    // front of every cron run, and manual workspace runs have independent cursors.
+    const { data, error } = await supabaseAdmin.rpc("claim_analytics_sync_channels", {
+      _workspace_id: opts.workspaceId ?? null,
+      _limit: limit,
+    });
+    if (error || !Array.isArray(data)) throw new Error("unconfirmed channel claim");
     channels = data as ChannelRow[];
   } catch {
     throw new Error("Não foi possível consultar os canais para a coleta de métricas.");

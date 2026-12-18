@@ -7,6 +7,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { WORKSPACE_EDIT_ROLES } from "@/lib/workspace/permissions";
+import { requireWorkspaceRole } from "./_workspace";
 import { callAITool } from "./_ai-gateway.server";
 import { throwIfError } from "./_supabase";
 import { parseCnpj, parseDomain } from "@/lib/trust/signals";
@@ -42,12 +44,24 @@ interface TrustAnalyzerOutput {
   recommendation: string;
   summary: string;
 }
+const trustAnalyzerOutputSchema: z.ZodType<TrustAnalyzerOutput> = z
+  .object({
+    risk_score: z.number().int().min(0).max(100),
+    verdict: z.enum(["safe", "caution", "risky", "avoid"]),
+    trust_signals: z.array(z.string().trim().min(1).max(500)).max(20),
+    red_flags: z.array(z.string().trim().min(1).max(500)).max(20),
+    questions_to_ask: z.array(z.string().trim().min(1).max(500)).max(20),
+    recommendation: z.string().trim().min(1).max(2000),
+    summary: z.string().trim().min(1).max(3000),
+  })
+  .strict();
 
 export const runTrustAnalyzer = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((i) => trustInput.parse(i))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
+    await requireWorkspaceRole(supabase, data.workspaceId, userId, WORKSPACE_EDIT_ROLES);
 
     const system = `Você é um analista de confiança digital especializado em detectar golpes, esquemas de pirâmide, gurus duvidosos, cursos vazios e fornecedores não confiáveis no mercado digital brasileiro. Seja crítico, direto, sem clichês. Avalie sinais reais. Score de risco: 0-20 seguro, 21-50 atenção, 51-75 arriscado, 76-100 evitar.`;
 
@@ -64,6 +78,8 @@ Produza análise de confiança estruturada.`;
     const { data: result } = await callAITool<TrustAnalyzerOutput>({
       system,
       user,
+      outputSchema: trustAnalyzerOutputSchema,
+      usage: { supabase, workspaceId: data.workspaceId, userId },
       toolName: "emit_trust_analysis",
       toolDescription: "Emite análise estruturada de confiança/risco do alvo digital.",
       parameters: {
@@ -153,12 +169,28 @@ interface BeforeYouBuyOutput {
   final_recommendation: string;
   summary: string;
 }
+const beforeYouBuyOutputSchema: z.ZodType<BeforeYouBuyOutput> = z
+  .object({
+    risk_score: z.number().int().min(0).max(100),
+    verdict: z.enum(["buy", "negotiate", "wait", "skip"]),
+    value_for_money: z.number().int().min(0).max(100),
+    promise_realism: z.number().int().min(0).max(100),
+    hidden_costs: z.array(z.string().trim().min(1).max(500)).max(20),
+    comparison_alternatives: z.array(z.string().trim().min(1).max(500)).max(20),
+    questions_for_seller: z.array(z.string().trim().min(1).max(500)).max(20),
+    red_flags: z.array(z.string().trim().min(1).max(500)).max(20),
+    green_flags: z.array(z.string().trim().min(1).max(500)).max(20),
+    final_recommendation: z.string().trim().min(1).max(2000),
+    summary: z.string().trim().min(1).max(3000),
+  })
+  .strict();
 
 export const runBeforeYouBuy = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((i) => beforeBuyInput.parse(i))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
+    await requireWorkspaceRole(supabase, data.workspaceId, userId, WORKSPACE_EDIT_ROLES);
 
     const system = `Você é um consultor de compras digitais imparcial. Avalia produtos, cursos, mentorias, ferramentas e serviços do mercado digital brasileiro. Detecta promessas exageradas, custos escondidos, alternativas melhores. Seja honesto, sem viés, mostre tradeoffs reais.`;
 
@@ -178,6 +210,8 @@ Produza avaliação estruturada "antes de comprar".`;
     const { data: result } = await callAITool<BeforeYouBuyOutput>({
       system,
       user,
+      outputSchema: beforeYouBuyOutputSchema,
+      usage: { supabase, workspaceId: data.workspaceId, userId },
       toolName: "emit_before_you_buy",
       toolDescription: "Emite avaliação estruturada pré-compra.",
       parameters: {
@@ -293,6 +327,7 @@ export const runRegistryDossier = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
+    await requireWorkspaceRole(supabase, data.workspaceId, userId, WORKSPACE_EDIT_ROLES);
 
     const cnpj = data.cnpj ? parseCnpj(data.cnpj) : null;
     const domain = data.site ? parseDomain(data.site) : null;

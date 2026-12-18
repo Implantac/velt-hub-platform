@@ -53,6 +53,17 @@ async function scan(page, label) {
 }
 
 try {
+  if (process.env.VELT_QA_EXPECTED_SHA) {
+    const versionResponse = await fetch(`${base}/version.json`);
+    assert.equal(versionResponse.status, 200, "version.json must be publicly available");
+    const version = await versionResponse.json();
+    assert.equal(
+      version.gitSha,
+      process.env.VELT_QA_EXPECTED_SHA,
+      "build SHA must match the tested commit",
+    );
+  }
+
   for (const mobile of process.env.VELT_QA_DEVICE === "desktop"
     ? [false]
     : process.env.VELT_QA_DEVICE === "mobile"
@@ -70,7 +81,17 @@ try {
     observe(page);
     const device = mobile ? "mobile" : "desktop";
     const destination = mobile ? "/app/content?from=qa#draft-composer" : "/app";
-    await page.goto(`${base}${destination}`, { waitUntil: "networkidle", timeout: 90_000 });
+    const firstResponse = await page.goto(`${base}${destination}`, {
+      waitUntil: "networkidle",
+      timeout: 90_000,
+    });
+    if (process.env.VELT_QA_EXPECT_CSP_ENFORCE === "true") {
+      const headers = firstResponse?.headers() ?? {};
+      const csp = headers["content-security-policy"];
+      assert.ok(csp, "enforcing Content-Security-Policy header must be present");
+      assert.equal(headers["content-security-policy-report-only"], undefined);
+      assert.match(csp, /frame-ancestors 'none'/);
+    }
     await page.locator("#login-email").waitFor({ timeout: 45_000 });
     assert.equal(new URL(page.url()).searchParams.get("redirect"), destination);
     assert.equal(

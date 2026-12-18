@@ -29,6 +29,7 @@ import type { TimingRecommendation } from "@/lib/growth/timing";
 import { isTimeZone } from "@/lib/time-zones";
 import { ALL_PLATFORMS, PUBLISH_ENABLED, rulesFor } from "@/lib/growth/platform-rules";
 import { requireWorkspaceRole } from "./_workspace";
+import { WORKSPACE_EDIT_ROLES } from "@/lib/workspace/permissions";
 import { readAllPages } from "./_pagination";
 
 const PlatformInput = z.enum(ALL_PLATFORMS);
@@ -337,6 +338,7 @@ export const coachDraftWithAI = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
+    await requireWorkspaceRole(supabase, data.workspaceId, userId, WORKSPACE_EDIT_ROLES);
 
     // A draft too short to diagnose costs a model call and returns nothing.
     if (data.body.trim().length < 20) {
@@ -376,5 +378,6 @@ export const coachDraftWithAI = createServerFn({ method: "POST" })
       title: data.title ?? null,
       mediaCount: data.mediaCount,
       brandVoice: (brand?.voice ?? null) as Record<string, unknown> | null,
+      usage: { supabase, workspaceId: data.workspaceId, userId },
     });
   });
