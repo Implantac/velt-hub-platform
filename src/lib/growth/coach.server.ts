@@ -18,6 +18,8 @@
  *      keeps working, visibly without the AI badge.
  */
 
+import { z } from "zod";
+import type { AIUsageContext } from "@/lib/api/_ai-quota.server";
 import { callAITool } from "@/lib/api/_ai-gateway.server";
 import { rulesFor } from "./platform-rules";
 import {
@@ -63,6 +65,21 @@ interface RawCandidate {
   rationale: string;
   addresses: string;
 }
+const coachOutputSchema = z
+  .object({
+    rewrites: z
+      .array(
+        z
+          .object({
+            body: z.string().trim().min(1).max(5000),
+            rationale: z.string().trim().max(1000),
+            addresses: z.string().trim().min(1).max(100),
+          })
+          .strict(),
+      )
+      .max(3),
+  })
+  .strict();
 
 function buildParams(issues: Array<{ id: string; title: string; why: string; fix?: string }>) {
   return {
@@ -134,6 +151,7 @@ export async function coachDraft(input: {
   title?: string | null;
   mediaCount?: number;
   brandVoice?: Record<string, unknown> | null;
+  usage: AIUsageContext;
 }): Promise<CoachResult> {
   const snapshot = snapshotDraft({
     body: input.body,
@@ -157,9 +175,11 @@ export async function coachDraft(input: {
   let raw: { rewrites?: RawCandidate[] };
   let model: string;
   try {
-    const result = await callAITool<{ rewrites?: RawCandidate[] }>({
+    const result = await callAITool<{ rewrites: RawCandidate[] }>({
       system: SYSTEM,
       user: buildPrompt(snapshot, issues, input.brandVoice ?? null),
+      outputSchema: coachOutputSchema,
+      usage: input.usage,
       toolName: "propose_rewrites",
       toolDescription: "Devolve reescritas verificáveis para problemas diagnosticados.",
       parameters: buildParams(issues),

@@ -6,6 +6,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { WORKSPACE_EDIT_ROLES } from "@/lib/workspace/permissions";
+import { requireWorkspaceRole } from "./_workspace";
 import { callAITool } from "./_ai-gateway.server";
 import { throwIfError } from "./_supabase";
 
@@ -32,12 +34,26 @@ interface ValidatorOutput {
   next_steps: string[];
   summary: string;
 }
+const validatorOutputSchema: z.ZodType<ValidatorOutput> = z
+  .object({
+    market_demand_score: z.number().int().min(0).max(100),
+    competition_score: z.number().int().min(0).max(100),
+    complexity_score: z.number().int().min(0).max(100),
+    opportunity_score: z.number().int().min(0).max(100),
+    verdict: z.enum(["strong", "promising", "challenging", "weak"]),
+    strengths: z.array(z.string().trim().min(1).max(500)).min(2).max(5),
+    risks: z.array(z.string().trim().min(1).max(500)).min(2).max(5),
+    next_steps: z.array(z.string().trim().min(1).max(500)).min(3).max(5),
+    summary: z.string().trim().min(1).max(2000),
+  })
+  .strict();
 
 export const validateBusinessIdea = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((i) => validateInput.parse(i))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
+    await requireWorkspaceRole(supabase, data.workspaceId, userId, WORKSPACE_EDIT_ROLES);
 
     const { data: twin } = await supabase
       .from("digital_twins")
@@ -56,6 +72,8 @@ export const validateBusinessIdea = createServerFn({ method: "POST" })
     const { data: ai, model } = await callAITool<ValidatorOutput>({
       system,
       user,
+      outputSchema: validatorOutputSchema,
+      usage: { supabase, workspaceId: data.workspaceId, userId },
       toolName: "validate_idea",
       toolDescription: "Estrutura da validação de ideia de negócio.",
       parameters: {
@@ -182,12 +200,23 @@ interface RealityOutput {
   questions_to_answer: string[];
   summary: string;
 }
+const realityOutputSchema: z.ZodType<RealityOutput> = z
+  .object({
+    caution_level: z.enum(["green", "yellow", "red"]),
+    indicators_positive: z.array(z.string().trim().min(1).max(500)).min(1).max(5),
+    indicators_warning: z.array(z.string().trim().min(1).max(500)).min(1).max(5),
+    recommendations: z.array(z.string().trim().min(1).max(500)).min(2).max(5),
+    questions_to_answer: z.array(z.string().trim().min(1).max(500)).min(2).max(5),
+    summary: z.string().trim().min(1).max(2000),
+  })
+  .strict();
 
 export const runRealityCheck = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((i) => realityInput.parse(i))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
+    await requireWorkspaceRole(supabase, data.workspaceId, userId, WORKSPACE_EDIT_ROLES);
 
     const { data: twin } = await supabase
       .from("digital_twins")
@@ -217,6 +246,8 @@ export const runRealityCheck = createServerFn({ method: "POST" })
     const { data: ai, model } = await callAITool<RealityOutput>({
       system,
       user,
+      outputSchema: realityOutputSchema,
+      usage: { supabase, workspaceId: data.workspaceId, userId },
       toolName: "reality_check",
       toolDescription: "Avaliação honesta de uma mudança/pivô proposto.",
       parameters: {

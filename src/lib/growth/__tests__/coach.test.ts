@@ -15,6 +15,11 @@ Passa lá na padaria!`;
 const GOOD_REWRITE = `Fermentação de 24h: o pão chega quentinho às 7h na Vila Nova.
 
 Passa lá na padaria!`;
+const testUsage = {
+  supabase: {} as never,
+  workspaceId: "10000000-0000-4000-8000-000000000001",
+  userId: "10000000-0000-4000-8000-000000000002",
+};
 
 const gateway = {
   respond: null as null | (() => Promise<unknown>),
@@ -61,7 +66,7 @@ describe("coachDraft — when the model is good", () => {
       model: "test-model",
     });
 
-    const result = await coachDraft({ body: WEAK_DRAFT, platform: "instagram" });
+    const result = await coachDraft({ body: WEAK_DRAFT, platform: "instagram", usage: testUsage });
 
     expect(result.source).toBe("ai");
     expect(result.suggestions).toHaveLength(1);
@@ -86,7 +91,7 @@ describe("coachDraft — when the model is bad", () => {
       model: "test-model",
     });
 
-    const result = await coachDraft({ body: WEAK_DRAFT, platform: "instagram" });
+    const result = await coachDraft({ body: WEAK_DRAFT, platform: "instagram", usage: testUsage });
     expect(result.suggestions).toHaveLength(0);
     expect(result.skippedReason).toBe("all_rejected");
   });
@@ -99,7 +104,7 @@ describe("coachDraft — when the model is bad", () => {
       model: "test-model",
     });
 
-    const result = await coachDraft({ body: WEAK_DRAFT, platform: "instagram" });
+    const result = await coachDraft({ body: WEAK_DRAFT, platform: "instagram", usage: testUsage });
     expect(result.suggestions).toHaveLength(0);
   });
 
@@ -112,13 +117,13 @@ describe("coachDraft — when the model is bad", () => {
       model: "test-model",
     });
 
-    const result = await coachDraft({ body: WEAK_DRAFT, platform: "instagram" });
+    const result = await coachDraft({ body: WEAK_DRAFT, platform: "instagram", usage: testUsage });
     expect(result.suggestions).toHaveLength(0);
   });
 
   it("survives a malformed payload without throwing", async () => {
     gateway.respond = async () => ({ data: { rewrites: "não é um array" }, model: "m" });
-    const result = await coachDraft({ body: WEAK_DRAFT, platform: "instagram" });
+    const result = await coachDraft({ body: WEAK_DRAFT, platform: "instagram", usage: testUsage });
     expect(result.suggestions).toEqual([]);
     expect(result.skippedReason).toBe("all_rejected");
   });
@@ -127,7 +132,7 @@ describe("coachDraft — when the model is bad", () => {
     gateway.respond = async () => {
       throw new Error("429 rate limited");
     };
-    const result = await coachDraft({ body: WEAK_DRAFT, platform: "instagram" });
+    const result = await coachDraft({ body: WEAK_DRAFT, platform: "instagram", usage: testUsage });
     expect(result.source).toBe("unavailable");
     expect(result.skippedReason).toBe("model_failed");
     expect(result.suggestions).toEqual([]);
@@ -137,14 +142,18 @@ describe("coachDraft — when the model is bad", () => {
 describe("coachDraft — when there is nothing to do", () => {
   it("does not spend a model call on a draft with no fixable issues", async () => {
     // A clean draft: strong opener, no blockers.
-    const result = await coachDraft({ body: GOOD_REWRITE, platform: "instagram" });
+    const result = await coachDraft({
+      body: GOOD_REWRITE,
+      platform: "instagram",
+      usage: testUsage,
+    });
     expect(gateway.calls).toBe(0);
     expect(result.suggestions).toHaveLength(0);
   });
 
   it("does not call the model without an API key, and says so", async () => {
     delete process.env.LOVABLE_API_KEY;
-    const result = await coachDraft({ body: WEAK_DRAFT, platform: "instagram" });
+    const result = await coachDraft({ body: WEAK_DRAFT, platform: "instagram", usage: testUsage });
     expect(gateway.calls).toBe(0);
     expect(result.source).toBe("unavailable");
     expect(result.skippedReason).toBe("no_key");
@@ -161,6 +170,7 @@ describe("coachDraft — brand voice", () => {
       body: WEAK_DRAFT,
       platform: "instagram",
       brandVoice: { tone: "próximo e caloroso" },
+      usage: testUsage,
     });
 
     expect(gateway.lastArgs?.user).toContain("próximo e caloroso");

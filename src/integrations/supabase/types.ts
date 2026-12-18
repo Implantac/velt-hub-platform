@@ -2203,6 +2203,21 @@ export type Database = {
       }
     }
     Functions: {
+      claim_analytics_sync_channels: {
+        Args: { _workspace_id?: string | null; _limit?: number }
+        Returns: {
+          id: string
+          workspace_id: string
+          platform: Database["public"]["Enums"]["social_platform"]
+          external_id: string | null
+          metadata: Json
+          status: string
+        }[]
+      }
+      consume_workspace_ai_quota: {
+        Args: { _workspace_id: string }
+        Returns: Json
+      }
       commit_analytics_observation: {
         Args: {
           _channel_id: string

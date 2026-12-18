@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, 'agent/**']
 
 permissions:
   contents: read
@@ -34,3 +34,95 @@ jobs:
 
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=moderate
+
+  integration:
+    name: Local Supabase SQL regression and CSP-enforced browser smoke
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.13.0
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+
+      - name: Install Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Start isolated local Supabase
+        run: |
+          supabase start > /tmp/velt-supabase-start.log 2>&1 || {
+            echo "Could not start the isolated Supabase stack. Inspect the runner service logs." >&2
+            exit 1
+          }
+
+      - name: Apply repository migrations to the isolated database
+        run: supabase db reset
+
+      - name: Run every rollback-only SQL regression and assert receipts
+        run: |
+          set -a
+          eval "$(supabase status -o env)"
+          set +a
+          SUPABASE_DB_URL="$DB_URL" node scripts/run-supabase-regressions.mjs
+
+      - name: Create an ephemeral local Auth user
+        run: |
+          set -a
+          eval "$(supabase status -o env)"
+          set +a
+          SUPABASE_URL="$API_URL" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" \
+            node scripts/seed-local-e2e-user.mjs
+
+      - name: Install Chromium for the browser smoke
+        run: npx playwright install --with-deps chromium
+
+      - name: Build with CSP enforcement against local Supabase
+        run: |
+          set -a
+          eval "$(supabase status -o env)"
+          set +a
+          SUPABASE_URL="$API_URL" \
+          SUPABASE_PUBLISHABLE_KEY="$ANON_KEY" \
+          VITE_SUPABASE_URL="$API_URL" \
+          VITE_SUPABASE_PUBLISHABLE_KEY="$ANON_KEY" \
+          CSP_MODE=enforce npm run build
+
+      - name: Exercise desktop/mobile login and routes under enforcing CSP
+        env:
+          VELT_QA_BASE_URL: http://127.0.0.1:4173
+          VELT_QA_EXPECTED_SHA: ${{ github.sha }}
+          VELT_QA_EXPECT_CSP_ENFORCE: 'true'
+        run: |
+          set -a
+          eval "$(supabase status -o env)"
+          set +a
+          export SUPABASE_URL="$API_URL"
+          export SUPABASE_PUBLISHABLE_KEY="$ANON_KEY"
+          export VITE_SUPABASE_URL="$API_URL"
+          export VITE_SUPABASE_PUBLISHABLE_KEY="$ANON_KEY"
+          export CSP_MODE=enforce
+          npm run preview -- --host 127.0.0.1 --port 4173 > /tmp/velt-preview.log 2>&1 &
+          preview_pid=$!
+          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 90); do
+            if curl --silent --fail http://127.0.0.1:4173/login >/dev/null; then break; fi
+            if [ "$attempt" -eq 90 ]; then
+              echo "The local preview server did not become ready." >&2
+              exit 1
+            fi
+            sleep 2
+          done
+          npm run test:e2e

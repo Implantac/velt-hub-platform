@@ -19,12 +19,32 @@ const version = "60000000-0000-4000-8000-000000000003";
 const jobId = "60000000-0000-4000-8000-000000000004";
 const contentId = "60000000-0000-4000-8000-000000000005";
 const snapshotId = "60000000-0000-4000-8000-000000000006";
+const claimedChannel = {
+  id: channel,
+  workspace_id: ws,
+  platform: "facebook",
+  external_id: "QA_R6_ACCOUNT",
+  metadata: {},
+  status: "connected",
+};
 const privateError = { code: "42501", message: "QA_PRIVATE_DATABASE_DETAILS" };
 let platform: string;
 let persistError: boolean;
 let jobReadError: boolean;
 let jobs: Array<Record<string, unknown>>;
 const writes: Array<{ table: string; value: unknown }> = [];
+const commitCalls = () =>
+  mocks.rpc.mock.calls.filter(([name]) => name === "commit_analytics_observation");
+const claimResponse = () => ({ data: [{ ...claimedChannel, platform }], error: null });
+const mockCommitResponse = (response: { data: unknown; error: unknown }) =>
+  mocks.rpc.mockImplementation(async (name: string) =>
+    name === "claim_analytics_sync_channels" ? claimResponse() : response,
+  );
+const mockCommitFailure = (error: Error) =>
+  mocks.rpc.mockImplementation(async (name: string) => {
+    if (name === "claim_analytics_sync_channels") return claimResponse();
+    throw error;
+  });
 beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -56,14 +76,15 @@ beforeEach(() => {
       engagement_rate: 0.1,
     },
   });
-  mocks.rpc.mockImplementation(async () =>
-    persistError
+  mocks.rpc.mockImplementation(async (name: string) => {
+    if (name === "claim_analytics_sync_channels") return claimResponse();
+    return persistError
       ? { data: null, error: privateError }
       : {
           data: { accepted: true, snapshot_id: snapshotId, captured_at: new Date().toISOString() },
           error: null,
-        },
-  );
+        };
+  });
   mocks.from.mockImplementation((table: string) => {
     let mutation = false;
     const q: Record<string, unknown> = {};
@@ -115,8 +136,12 @@ describe("analytics persistence must be acknowledged and fenced", () => {
       expect(result.skipped).toMatchObject([{ platform, code: "unsupported" }]);
       expect(mocks.token).not.toHaveBeenCalled();
       expect(mocks.collect).not.toHaveBeenCalled();
-      expect(mocks.rpc).not.toHaveBeenCalled();
-      expect(mocks.from.mock.calls.map(([table]) => table)).toEqual(["channels"]);
+      expect(mocks.rpc).toHaveBeenCalledWith("claim_analytics_sync_channels", {
+        _workspace_id: ws,
+        _limit: 50,
+      });
+      expect(commitCalls()).toHaveLength(0);
+      expect(mocks.from).not.toHaveBeenCalled();
     },
   );
   it("does not advance the collection timestamp or conceal an unsuccessful write", async () => {
@@ -131,7 +156,7 @@ describe("analytics persistence must be acknowledged and fenced", () => {
   it("records a collection only through one versioned transactional RPC, never a read/write pair", async () => {
     const result = await runAnalyticsSync({ workspaceId: ws });
     expect(result.snapshotsWritten).toBe(1);
-    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mocks.rpc).toHaveBeenCalledTimes(2);
     expect(mocks.rpc).toHaveBeenCalledWith(
       "commit_analytics_observation",
       expect.objectContaining({
@@ -149,7 +174,8 @@ describe("analytics persistence must be acknowledged and fenced", () => {
     const result = await runAnalyticsSync({ workspaceId: ws });
     expect(result.snapshotsWritten).toBe(0);
     expect(result.postsMeasured).toBe(0);
-    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(commitCalls()).toHaveLength(0);
     expect(writes).toEqual([]);
   });
   it("reports a per-post collection failure without returning or logging upstream private details", async () => {
@@ -171,7 +197,7 @@ describe("analytics persistence must be acknowledged and fenced", () => {
     expect(mocks.collect).not.toHaveBeenCalled();
   });
   it("refuses a late observation when authorization has changed instead of declaring a write", async () => {
-    mocks.rpc.mockResolvedValue({
+    mockCommitResponse({
       data: { accepted: false, reason: "authorization_changed" },
       error: null,
     });
@@ -183,14 +209,14 @@ describe("analytics persistence must be acknowledged and fenced", () => {
     expect(writes).toEqual([]);
   });
   it("does not count a missing persistence receipt as success", async () => {
-    mocks.rpc.mockResolvedValue({ data: null, error: null });
+    mockCommitResponse({ data: null, error: null });
     const result = await runAnalyticsSync({ workspaceId: ws });
     expect(result.snapshotsWritten).toBe(0);
     expect(result.errors).toHaveLength(1);
     expect(writes).toEqual([]);
   });
   it("does not count an invalid snapshot receipt as success", async () => {
-    mocks.rpc.mockResolvedValue({
+    mockCommitResponse({
       data: { accepted: true, snapshot_id: "not-a-uuid", captured_at: "not-a-date" },
       error: null,
     });
@@ -199,11 +225,11 @@ describe("analytics persistence must be acknowledged and fenced", () => {
     expect(result.errors).toHaveLength(1);
   });
   it("reports an unacknowledged commit without leaking details or silently retrying it", async () => {
-    mocks.rpc.mockRejectedValue(new Error("QA_PRIVATE_RPC_TRANSPORT"));
+    mockCommitFailure(new Error("QA_PRIVATE_RPC_TRANSPORT"));
     const result = await runAnalyticsSync({ workspaceId: ws });
     expect(result.snapshotsWritten).toBe(0);
     expect(result.errors).toHaveLength(1);
-    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mocks.rpc).toHaveBeenCalledTimes(2);
     expect(JSON.stringify(result)).not.toContain("QA_PRIVATE_RPC_TRANSPORT");
   });
   it.each([-1, Infinity, NaN, Number.MAX_SAFE_INTEGER + 1, 1.5])(
@@ -213,7 +239,8 @@ describe("analytics persistence must be acknowledged and fenced", () => {
       const result = await runAnalyticsSync({ workspaceId: ws });
       expect(result.errors).toHaveLength(1);
       expect(result.snapshotsWritten).toBe(0);
-      expect(mocks.rpc).not.toHaveBeenCalled();
+      expect(mocks.rpc).toHaveBeenCalledTimes(1);
+      expect(commitCalls()).toHaveLength(0);
       expect(writes).toEqual([]);
     },
   );
@@ -230,7 +257,7 @@ describe("partial collection accounting and safe continuation", () => {
     const result = await runAnalyticsSync({ workspaceId: ws });
     expect(result).toMatchObject({ postsMeasured: 1, snapshotsWritten: 1, channelsSynced: 1 });
     expect(result.errors).toMatchObject([{ code: "collection_failed", count: 1 }]);
-    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mocks.rpc).toHaveBeenCalledTimes(2);
     expect(writes).toEqual([]);
   });
   it("reports missing observations alongside acknowledged posts", async () => {
@@ -243,7 +270,7 @@ describe("partial collection accounting and safe continuation", () => {
     const result = await runAnalyticsSync({ workspaceId: ws });
     expect(result).toMatchObject({ postsMeasured: 1, postsUnavailable: 1, snapshotsWritten: 1 });
     expect(result.skipped).toMatchObject([{ code: "unavailable" }]);
-    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mocks.rpc).toHaveBeenCalledTimes(2);
   });
   it("groups repeated per-post failures without discarding them", async () => {
     jobs.push({ ...jobs[0], external_post_id: "QA_R6_SECOND_POST" });
@@ -259,21 +286,22 @@ describe("partial collection accounting and safe continuation", () => {
       external_post_id: "QA_R6_SECOND_POST",
     });
     expect((await runAnalyticsSync({ workspaceId: ws })).snapshotsWritten).toBe(2);
-    expect(mocks.rpc).toHaveBeenCalledTimes(2);
+    expect(mocks.rpc).toHaveBeenCalledTimes(3);
   });
   it("does not count the same external post twice through duplicate jobs", async () => {
     jobs.push({ ...jobs[0], id: "60000000-0000-4000-8000-000000000007" });
     const result = await runAnalyticsSync({ workspaceId: ws });
     expect(result.postsMeasured).toBe(1);
     expect(mocks.collect).toHaveBeenCalledTimes(1);
-    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mocks.rpc).toHaveBeenCalledTimes(2);
   });
   it("does not persist or request simulated post IDs", async () => {
     jobs[0].external_post_id = "sim_QA_R6_NOT_REAL";
     const result = await runAnalyticsSync({ workspaceId: ws });
     expect(result.postsMeasured).toBe(0);
     expect(mocks.collect).not.toHaveBeenCalled();
-    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(commitCalls()).toHaveLength(0);
     expect(writes).toEqual([]);
   });
   it("retains valid read and save counts separately when a commit is unacknowledged", async () => {
@@ -284,11 +312,11 @@ describe("partial collection accounting and safe continuation", () => {
   });
   it("stops the affected channel after an unacknowledged commit without reading remaining posts", async () => {
     jobs.push({ ...jobs[0], external_post_id: "QA_R6_SECOND_POST" });
-    mocks.rpc.mockRejectedValue(new Error("QA_PRIVATE_RPC_ERROR"));
+    mockCommitFailure(new Error("QA_PRIVATE_RPC_ERROR"));
     const result = await runAnalyticsSync({ workspaceId: ws });
     expect(result.snapshotsWritten).toBe(0);
     expect(mocks.collect).toHaveBeenCalledTimes(1);
-    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mocks.rpc).toHaveBeenCalledTimes(2);
   });
   it("does not reflect private token-reader errors", async () => {
     mocks.token.mockRejectedValue(new Error("QA_PRIVATE_CREDENTIAL_READER"));
@@ -298,7 +326,7 @@ describe("partial collection accounting and safe continuation", () => {
     expect(mocks.collect).not.toHaveBeenCalled();
   });
   it("treats publication changes as a refusal, not a missing row to insert", async () => {
-    mocks.rpc.mockResolvedValue({
+    mockCommitResponse({
       data: { accepted: false, reason: "publication_changed" },
       error: null,
     });
@@ -311,7 +339,8 @@ describe("partial collection accounting and safe continuation", () => {
     mocks.collect.mockResolvedValue({ metrics: { ...EMPTY_METRICS }, accountFollowers: -1 });
     const result = await runAnalyticsSync({ workspaceId: ws });
     expect(result.errors).toMatchObject([{ code: "invalid_metrics" }]);
-    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(commitCalls()).toHaveLength(0);
   });
   it("saves actual zero followers, strips metadata and reports an explicit optional-read warning", async () => {
     mocks.collect.mockResolvedValue({
@@ -322,7 +351,7 @@ describe("partial collection accounting and safe continuation", () => {
     const result = await runAnalyticsSync({ workspaceId: ws });
     expect(result.snapshotsWritten).toBe(1);
     expect(result.errors).toMatchObject([{ code: "additional_metrics_unavailable" }]);
-    expect(mocks.rpc.mock.calls[0][1]._metrics.followers).toBe(0);
+    expect(commitCalls()[0][1]._metrics.followers).toBe(0);
     expect(JSON.stringify(mocks.rpc.mock.calls)).not.toContain("QA_PRIVATE_NOT_A_METRIC");
   });
   it.each([0, -1, 1.5, Infinity, 181])(

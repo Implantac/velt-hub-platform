@@ -14,6 +14,14 @@ const ws = "10000000-0000-4000-8000-000000000001",
   channel = "10000000-0000-4000-8000-000000000002",
   oldVersion = "10000000-0000-4000-8000-000000000003",
   newVersion = "10000000-0000-4000-8000-000000000004";
+const claimedChannel = {
+  id: channel,
+  workspace_id: ws,
+  platform: "facebook",
+  external_id: "100",
+  metadata: {},
+  status: "connected",
+};
 let currentVersion: string, channelStatus: string;
 const updates: Array<[string, unknown]> = [];
 beforeEach(() => {
@@ -27,7 +35,10 @@ beforeEach(() => {
     refreshed: false,
   });
   mocks.collect.mockRejectedValue(new InsightAuthError("QA_UPSTREAM_SENSITIVE_BODY"));
-  mocks.rpc.mockImplementation(async (_name: string, args: { _expected_version: string }) => {
+  mocks.rpc.mockImplementation(async (name: string, args: { _expected_version?: string }) => {
+    if (name === "claim_analytics_sync_channels") {
+      return { data: [claimedChannel], error: null };
+    }
     const matched = args._expected_version === currentVersion && channelStatus === "connected";
     if (matched) channelStatus = "expired";
     return { data: matched, error: null };
@@ -89,10 +100,17 @@ describe("analytics authentication invalidation is credential-version fenced", (
     await runAnalyticsSync({ workspaceId: ws });
     expect(channelStatus).toBe("connected");
     expect(updates).toEqual([]);
-    expect(mocks.rpc.mock.calls[0][1]._expected_version).toBe(oldVersion);
+    const invalidation = mocks.rpc.mock.calls.find(
+      ([name]) => name === "invalidate_oauth_token_version",
+    );
+    expect(invalidation?.[1]._expected_version).toBe(oldVersion);
   });
   it("does not claim a confirmed invalidation when persistence failed", async () => {
-    mocks.rpc.mockResolvedValue({ data: null, error: { message: "QA_DATABASE_PRIVATE_DETAILS" } });
+    mocks.rpc.mockImplementation(async (name: string) =>
+      name === "claim_analytics_sync_channels"
+        ? { data: [claimedChannel], error: null }
+        : { data: null, error: { message: "QA_DATABASE_PRIVATE_DETAILS" } },
+    );
     const result = await runAnalyticsSync({ workspaceId: ws });
     expect(channelStatus).toBe("connected");
     expect(result.errors[0].error).toContain("não foi possível confirmar");

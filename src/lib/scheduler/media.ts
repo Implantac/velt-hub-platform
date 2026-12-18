@@ -20,10 +20,11 @@ export function detectMediaKind(url: string): MediaKindDetected {
 }
 
 /**
- * Fast, conservative URL check for media that will be fetched by a provider or
- * by our server. This rejects obvious local targets; server-side downloads also
- * disable redirects and enforce time/size bounds. Network egress rules are still
- * required to fully defend against DNS rebinding to private addresses.
+ * Fast, conservative syntax-level URL check. Server-side download flows also
+ * resolve every A/AAAA answer, reject non-public ranges, pin the TLS connection
+ * to a validated address, reject redirects, and enforce time/size bounds.
+ * External platform fetches are controlled by those providers, not by this
+ * application's pinned socket.
  */
 export function isFetchableUrl(url: string): boolean {
   try {
