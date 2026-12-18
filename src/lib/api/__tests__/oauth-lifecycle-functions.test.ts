@@ -108,6 +108,9 @@ beforeEach(() => {
   vi.stubEnv("APP_ORIGIN", "https://velt.example");
   vi.stubEnv("NODE_ENV", "production");
   vi.stubEnv("OAUTH_TOKEN_ENC_KEY", Buffer.alloc(32, 9).toString("base64"));
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "QA_SERVER_KEY_NEVER_SENT");
+  vi.stubEnv("GOOGLE_CLIENT_ID", "QA_CLIENT_NEVER_SENT");
+  vi.stubEnv("GOOGLE_CLIENT_SECRET", "QA_SECRET_NEVER_SENT");
   mocks.provider.mockReturnValue({
     platform: "google_business",
     authUrl: ({ state, redirectUri }: { state: string; redirectUri: string }) =>

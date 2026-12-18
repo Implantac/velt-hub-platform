@@ -3,10 +3,12 @@ import { AlertTriangle, Link2, Trash2, Unlink } from "lucide-react";
 import { PLATFORMS, getPlatformIcon } from "@/components/app/platform-meta";
 import type { Channel } from "@/lib/api/_types";
 import { BusinessLocationPicker } from "./BusinessLocationPicker";
+import type { ConnectionAvailability } from "../domain/connection-readiness";
 
 type Props = {
   channel: Channel;
   disabled: boolean;
+  connectAvailability?: ConnectionAvailability;
   workspaceId: string | null | undefined;
   onDelete: () => void;
   onDisconnect: () => void;
@@ -16,6 +18,7 @@ type Props = {
 export function ChannelCard({
   channel: c,
   disabled,
+  connectAvailability = "unavailable",
   workspaceId,
   onDelete,
   onDisconnect,
@@ -27,9 +30,10 @@ export function ChannelCard({
     (c as { metadata?: { location_name?: string } }).metadata?.location_name ?? null;
   const meta = PLATFORMS.find((p) => p.id === c.platform);
   const Icon = getPlatformIcon(c.platform);
-  const isConnected = c.status === "connected";
-  const reconnect = !isConnected && Boolean(c.external_id);
-  const canDisconnect = isConnected || (reconnect && c.status !== "disconnected");
+  const externalId = c.external_id?.trim() || null;
+  const isConnected = c.status === "connected" && !!externalId;
+  const reconnect = !isConnected && !!externalId;
+  const canDisconnect = c.status === "connected" || (reconnect && c.status !== "disconnected");
   const issue =
     c.authorization_issue && c.status === "expired"
       ? t(`channels.authorizationIssues.${c.authorization_issue}`, {
@@ -70,12 +74,15 @@ export function ChannelCard({
         >
           {isGbp && isConnected && !locationName
             ? t("channels.selectLocation")
-            : t(`channels.${c.status}`, { defaultValue: c.status })}
+            : c.status === "connected" && !externalId
+              ? t("channels.unconfirmedIdentity")
+              : t(`channels.${c.status}`, { defaultValue: c.status })}
         </span>
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-muted-foreground">{c.brand?.name ?? t("channels.noBrand")}</span>
           {canDisconnect && (
             <button
+              type="button"
               disabled={disabled}
               onClick={() => {
                 if (window.confirm(t("channels.confirmDisconnect"))) onDisconnect();
@@ -87,8 +94,12 @@ export function ChannelCard({
           )}
           {!isConnected && meta && (
             <button
-              disabled={disabled}
-              onClick={() => onConnect(meta.oauth, c.external_id ? c.id : undefined)}
+              type="button"
+              disabled={disabled || connectAvailability !== "configured"}
+              onClick={() => {
+                if (!disabled && connectAvailability === "configured")
+                  onConnect(meta.oauth, externalId ? c.id : undefined);
+              }}
               className="inline-flex min-h-11 items-center gap-1 rounded-md border border-border px-3 py-2 hover:bg-primary/5"
             >
               <Link2 aria-hidden="true" className="size-3" />{" "}
@@ -97,6 +108,22 @@ export function ChannelCard({
           )}
         </div>
       </div>
+
+      {externalId ? (
+        <div className="mt-3 space-y-1 text-xs text-muted-foreground">
+          <p>{t("channels.externalIdentity")}</p>
+          <code className="block break-all">{externalId}</code>
+        </div>
+      ) : (
+        <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+          {t("channels.manualIdentityHint")}
+        </p>
+      )}
+      {!isConnected && connectAvailability !== "configured" && (
+        <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+          {t(`channels.configuration.status.${connectAvailability}`)}
+        </p>
+      )}
 
       {issue && (
         <p className="mt-3 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-foreground">

@@ -12,6 +12,10 @@ import { ConnectPlatformGrid } from "@/features/channels/components/ConnectPlatf
 import { ManualRegisterForm } from "@/features/channels/components/ManualRegisterForm";
 import { ChannelCard } from "@/features/channels/components/ChannelCard";
 import { useChannelsPage } from "@/features/channels/hooks/useChannelsPage";
+import { OAuthConfigurationPanel } from "@/features/channels/components/OAuthConfigurationPanel";
+import { ChannelAuthorizationDialog } from "@/features/channels/components/ChannelAuthorizationDialog";
+import { providerAvailability } from "@/features/channels/domain/connection-readiness";
+import { getPlatformMeta } from "@/components/app/platform-meta";
 
 export const Route = createFileRoute("/_authenticated/app/channels")({
   head: () => modulePageHead("channels"),
@@ -28,6 +32,14 @@ function ChannelsPageWorkspace() {
   const {
     q,
     access,
+    configuration,
+    refreshConfiguration,
+    authorizationIntent,
+    authorizationAllowed,
+    requestAuthorization,
+    confirmAuthorization,
+    cancelAuthorization,
+    restoreAuthorizationFocus,
     platform,
     setPlatform,
     handle,
@@ -45,13 +57,32 @@ function ChannelsPageWorkspace() {
 
         <WorkspaceAccessNotice access={access} manage />
 
-        <ConnectPlatformGrid
-          disabled={!access.canManage || !q.wsId || connectMut.isPending}
-          onConnect={(oauth) => connectMut.mutate({ provider: oauth })}
+        <OAuthConfigurationPanel
+          view={configuration}
+          busy={connectMut.isPending}
+          onRefresh={refreshConfiguration}
         />
 
+        <ConnectPlatformGrid
+          configuration={configuration}
+          disabled={!access.canManage || !q.wsId || connectMut.isPending}
+          onConnect={(oauth) => requestAuthorization(oauth)}
+        />
+
+        {authorizationIntent && (
+          <ChannelAuthorizationDialog
+            key={`${authorizationIntent.actorId}:${authorizationIntent.workspaceId}:${authorizationIntent.provider}:${authorizationIntent.channelId ?? "new"}`}
+            intent={authorizationIntent}
+            pending={connectMut.isPending}
+            blocked={!authorizationAllowed}
+            onCancel={cancelAuthorization}
+            onConfirm={confirmAuthorization}
+            onRestoreFocus={restoreAuthorizationFocus}
+          />
+        )}
+
         <ManualRegisterForm
-          disabled={!access.canManage}
+          disabled={!access.canManage || !q.wsId}
           platform={platform}
           setPlatform={setPlatform}
           handle={handle}
@@ -63,12 +94,20 @@ function ChannelsPageWorkspace() {
         {q.isError ? (
           <QueryErrorState onRetry={() => void q.refetch()} pending={q.isFetching} />
         ) : (
-          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+          <section
+            aria-label={t("channels.listRegion")}
+            tabIndex={0}
+            className="grid gap-3 rounded-xl outline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary md:grid-cols-2 lg:grid-cols-3"
+          >
             {(q.data ?? []).map((c) => (
               <ChannelCard
                 key={c.id}
                 channel={c}
                 workspaceId={q.wsId}
+                connectAvailability={providerAvailability(
+                  configuration,
+                  getPlatformMeta(c.platform)?.oauth ?? "",
+                )}
                 disabled={
                   !access.canManage ||
                   !q.wsId ||
@@ -78,7 +117,7 @@ function ChannelsPageWorkspace() {
                 }
                 onDelete={() => delMut.mutate(c.id)}
                 onDisconnect={() => disconnectMut.mutate(c.id)}
-                onConnect={(oauth, channelId) => connectMut.mutate({ provider: oauth, channelId })}
+                onConnect={(oauth) => requestAuthorization(oauth, c)}
               />
             ))}
             {q.data?.length === 0 && (
@@ -89,7 +128,7 @@ function ChannelsPageWorkspace() {
                 text={t("channels.emptyText")}
               />
             )}
-          </div>
+          </section>
         )}
       </div>
     </PageTransition>

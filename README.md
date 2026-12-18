@@ -2,13 +2,33 @@
 
 **Um sistema operacional para a presença digital de quem está começando.**
 
-VELT organiza os canais e o conteúdo de um pequeno negócio, oferece agendamento e adaptadores de publicação/coleta — e transforma os dados disponíveis em decisão: _onde eu estou, onde quero chegar, o que me impede, qual a próxima ação, vale mudar de direção?_ As operações externas dependem de configuração, autorização e homologação por provedor; a finalidade de portfólio não permite sucesso simulado.
+VELT organiza os canais e o conteúdo de um pequeno negócio, oferece agendamento e adaptadores de publicação/coleta — e transforma os dados disponíveis em decisão: _onde eu estou, onde quero chegar, o que me impede, qual a próxima ação, vale mudar de direção?_ As operações externas dependem de configuração, autorização e homologação por provedor; cadastros manuais ou cenários de teste não substituem uma conexão real.
 
 O diferencial não é ser mais um agendador de posts. É ser a camada de **julgamento**: o produto audita cada publicação antes dela ir ao ar, aprende com o histórico da própria conta e mantém memória das decisões tomadas.
 
 ---
 
 ## Estado atual, sem marketing
+
+### Integração 29 — Digital Twin, Canais e dependências validadas
+
+Integração acumulada das rodadas 26 e 28 sobre a main atual, preservando os commits remotos e a configuração Lovable 2.28.0. Inclui o Digital Twin pessoal e o fluxo de Canais com diagnóstico administrativo, revisão de consentimento e identidade externa explícita. **Não vincula um canal nem homologa serviços reais automaticamente.**
+
+Manutenção upstream autorizada e locks npm/Bun harmonizados: auditorias completas e de produção sem alertas no registro consultado, sem fork, waiver ou redução do CI. **QA local: 4.655 testes / 147 arquivos, 91 verificações de navegador / 76 Axe sem violações detectadas, build aprovado e 32 HTML / 25 assets sem erros.** Navegador com Auth/RPC sintéticos externos, não prova de autorização Google ou sessão administrativa real.
+
+Os encerramentos e pendências das rodadas anteriores abaixo são registros históricos. Não representam o resultado atual da auditoria nem exigem aplicar novamente cada patch. Push, checks remotos e publicação Lovable são confirmações separadas. [Escopo, manutenção e limites](./docs/PUBLICACAO_RODADA_29.md).
+
+### Rodada 26 — Digital Twin pessoal (desenvolvimento local)
+
+**Rodada26 somente local, não publicada.** Base publicada registrada25: `7134bbc64a3c28ab3946d075a22b23eec3a3fb1a`, que já contém o projeto completo até24. A `main` não foi consultada novamente26. As indicações locais/não publicadas de18–24 nas seções anteriores são encerramentos históricos, anteriores à integração25; não reaplicar cumulativos sobre esta base.
+
+Digital Twin do Brain Lab com leitura confiável, edição/revisão/consentimento e API pessoal dedicada por conta+workspace. Prefill completo, sem condição no estilo de trabalho; horas vazias/zero e listas nulas/vazias são distintas. Itens com vírgula/quebra de linha/ordem/repetição e metadados técnicos originais são preservados, sem normalização de campos não alterados.
+
+Criação somente após ausência confirmada; atualização confere base integral e condiciona ID/conta/workspace/versão/data à versão lida. Recibo integral, timestamp real do trigger na atualização, no-op sem escrita e recuperação de incerteza por GET deliberado+humano/descarte, nunca replay automático. Draft/recibo/trava temporários por contexto, consentimento renovado no remount e respostas tardias isoladas. Perfil é autorrelato, não IA/diagnóstico/avaliação da equipe; salvar não recalcula outros módulos.
+
+**QA26:4.456 testes/143arquivos,400 novos em7suítes;133checks/109Axe;30HTML/25assets**, typecheck/lint/build finais aprovados.649src conferidos, PT/EN87folhas novas por idioma,320/1280px e header móvel revisado visualmente. Browser usa Auth/RPC sintéticos; não homologa serviços reais ou certifica WCAG. Skills nativo/Lab preservado e revalidado; handlers antigos de Twin/Skills continuam exportados e os outros cinco painéis são outra frente.
+
+**Sete moderados dev continuam pendentes**, produção observada0, locks/CI iguais, sem fork/fix forçado/waiver/aceite de risco. Sem conector/push/deploy/banco/migration/policy/ambiente remoto. [Contratos, evidências e limites](./docs/QA_DIGITAL_TWIN_RODADA_26.md).
 
 ### Integração GitHub25 — melhorias completas até a rodada24
 

@@ -2,6 +2,8 @@ import { Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { PLATFORMS, type PlatformId } from "@/components/app/platform-meta";
 
+const MANUAL_PLATFORMS = PLATFORMS.filter((item) => item.id !== "google_business");
+
 type Props = {
   platform: PlatformId;
   setPlatform: (p: PlatformId) => void;
@@ -33,10 +35,14 @@ export function ManualRegisterForm({
       >
         {t("channels.manualHint")}
       </p>
+      <p className="mb-4 text-xs leading-relaxed text-muted-foreground">
+        {t("channels.manualLocationHint")}
+      </p>
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (handle.trim() && !isPending && !disabled) onSubmit();
+          if (handle.trim() && platform !== "google_business" && !isPending && !disabled)
+            onSubmit();
         }}
         className="grid items-end gap-3 md:grid-cols-[auto_1fr_auto]"
         aria-describedby="manual-channel-hint"
@@ -52,7 +58,7 @@ export function ManualRegisterForm({
             onChange={(event) => setPlatform(event.target.value as PlatformId)}
             className="min-h-11 w-full rounded-xl border border-input bg-background px-3 py-2 text-sm"
           >
-            {PLATFORMS.map((item) => (
+            {MANUAL_PLATFORMS.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.label}
               </option>
@@ -77,7 +83,7 @@ export function ManualRegisterForm({
         </div>
         <button
           type="submit"
-          disabled={disabled || isPending || !handle.trim()}
+          disabled={disabled || isPending || !handle.trim() || platform === "google_business"}
           className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primary-foreground disabled:opacity-50"
         >
           <Plus aria-hidden="true" className="size-4" />{" "}

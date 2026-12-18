@@ -1,5 +1,31 @@
 # Plano de melhorias e correções — VELT
 
+## Rodada 29 — integrar o conjunto completo na main atual
+
+Digital Twin nativo e Canais operacionais integrados sobre a main649835f, preservando os três commits remotos posteriores à25. Configuração Lovable2.28.0 mantida, lock npm reconciliado e lock Bun harmonizado. Correções upstream autorizadas de dependências, sem fork/waiver/CI enfraquecido; auditorias npm/Bun completas e de produção sem alertas no registro consultado.
+
+Validação local: **4.655 testes/147 arquivos**, tipos/lint/build aprovados; **91 checks/76 Axe** sem violações detectadas e32 HTML/25assets sem erros. Testes de navegador com fixtures externas, não homologação de contas reais. As pendências de segurança abaixo pertencem aos encerramentos históricos; consulte a documentação atual antes de planejar publicação.
+
+Nenhuma alteração de banco/ambiente/secrets ou publicação social. Atualização Git pode acionar automações existentes; não é confirmação de publicação no Lovable. [Escopo e validação](./docs/PUBLICACAO_RODADA_29.md).
+
+## Rodada 26 — Digital Twin pessoal (local, não publicada)
+
+**Rodada26 somente local, não publicada.** Base publicada registrada25: `7134bbc64a3c28ab3946d075a22b23eec3a3fb1a`, que já contém o projeto completo até24. A `main` não foi consultada novamente26. As indicações locais/não publicadas de18–24 nas seções anteriores são encerramentos históricos, anteriores à integração25; não reaplicar cumulativos sobre esta base.
+
+- [x] Prefill de todos os campos sem mutação de render/estilo obrigatório; ausência/erro/stale/zero distintos, sem defaults inventados.
+- [x] Edição/revisão/consentimento, nove campos opcionais, listas por item com ordem/vírgula/quebras/repetição e null/[] distintos; somente mudanças explícitas limitadas, preservando legados não alterados.
+- [x] API nativa pessoal, conta esperada antes RPC/servidor, membership reconhecida inclusive viewer próprio; GET completo e INSERT após ausência ou UPDATE CAS por versão+timestamp/base integral, recibo estrito e no-op.
+- [x] Preservar ID/criação/inferred/observations; aceitar timestamp do trigger existente sem truncar microssegundos. Não chamar Brain/eventos/cache DB/IA ou recalcular outros módulos.
+- [x] Trava/flags e draft/recibo temporários conta×workspace, sem persistência no navegador; incerto exige GET+humano/descarte sem replay. Resposta antiga não modifica nova intenção/consentimento ou dispara RPC após unmount.
+- [x] PT/EN87folhas, foco/teclado/h2/h3,320/1280px; header móvel refinado após revisão de imagem, com regressão e todas as validações repetidas.
+- [x] **4.456 testes/143arquivos (400 novos),133checks/109Axe,30HTML/25assets**, typecheck/lint/build finais; Skills nativo e Lab reaplicados sem alterar seu código.649src/31migrations/protegidos conferidos, preview/swap/artefato compilado encerrados.
+- [ ] Mitigação técnica segura dos **sete moderados dev**, sem fork/waiver/override/threshold/CI alterado ou aceite de risco. Produção observada0 não encerra essa manutenção.
+- [ ] Revisão dos outros cinco painéis (Experimentos/Decisões/Anti-golpe/Conselho/Mentor) e estratégia coordenada para APIs antigas Twin/Skills ainda exportadas. Migrar consumidor não retira/corrige servidor legado.
+- [ ] Homologação real isolada autorizada Auth/RLS/Postgres/concorrência/SMTP/IA/provedores, instalação limpa/backup/LGPD/liberação comercial.
+- [ ] Nova integração/publicação26 somente mediante pedido específico, após conferir a base remota. Apps conectados não são autorização de publicação/banco.
+
+[Contratos e limites](./docs/QA_DIGITAL_TWIN_RODADA_26.md): registro substituível, sem histórico imutável/ledger/idempotência/coordenação distribuídas; membership preflight não atômica e CAS desta API não é bloqueio universal.
+
 ## Integração GitHub25 — conteúdo completo18–24 para o Lovable
 
 Esta integração reúne a entrega24 completa sobre703f93c na branch de destino `main`, conforme solicitação do usuário. As seções locais18–24 abaixo são encerramentos históricos; não são instruções de publicar cada patch separadamente nem de restaurar/reiniciar o banco.

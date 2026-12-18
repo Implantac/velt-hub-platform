@@ -2,6 +2,20 @@
 
 Atualizado em 12/11/2026. Este documento descreve o código, não certifica integrações externas nem substitui uma homologação de produção.
 
+## Rodada 26 — Digital Twin pessoal (local)
+
+**Rodada26 somente local, não publicada.** Base publicada registrada25: `7134bbc64a3c28ab3946d075a22b23eec3a3fb1a`, que já contém o projeto completo até24. A `main` não foi consultada novamente26. As indicações locais/não publicadas de18–24 nas seções anteriores são encerramentos históricos, anteriores à integração25; não reaplicar cumulativos sobre esta base.
+
+- Contexto pessoal declarado, não diagnóstico/IA/personalidade/domínio da equipe. Horas são disponibilidade autorrelatada; zero e ausência permanecem distintos.
+- Prefill integral, campos/listas antigos preservados, edição/revisão/consentimento e recibo verificado. Uma linha atual por conta+workspace, incluindo viewer próprio; sem upsert, autosave, retry ou efeitos de Brain ocultos.
+- Pré-leitura integral e CAS ID/conta/workspace/versão/timestamp; inferred/observations originais não se tornam fatos verificados. Trigger mantém a data DB; só os campos explicitamente editados são substituídos.
+- Draft/recibo efêmeros no runtime e trava por contexto; incerto exige leitura deliberada+conferência humana/abandono, sem replay. Navegação renova consentimento; respostas antigas não alteram novo contexto.
+- **4.456 testes/143arquivos,400 novos;133checks/109Axe;30HTML/25assets**, typecheck/lint/build; PT/EN87folhas,320/1280px e revisão visual móvel final.61POSTs sintéticos, não homologação Auth/RLS/Postgres/SMTP/IA/provedor real ou certificação WCAG.
+- Skills compartilhado preservado/retestado; outros cinco painéis e APIs antigas Twin/Skills continuam pendentes. Sete moderados dev continuam registrados, produção observada0 não corrige/aceita; locks/CI intactos.
+- Sem conector/push/deploy/banco/migration/policy/ambiente remoto. **Piloto assistido condicionado, sem liberação comercial.**
+
+[Método e limites](./QA_DIGITAL_TWIN_RODADA_26.md).
+
 ## Integração GitHub25 — conteúdo validado até a rodada24
 
 Este commit integra o projeto completo acumulado18–24 à base703f93c para a branch `main` usada pelo Lovable. Os encerramentos locais seguintes são históricos, não evidência de uma publicação nova nem homologação comercial.

@@ -1,5 +1,24 @@
 # Changelog
 
+## Integração 29 — melhorias26/28 e correções upstream
+
+Digital Twin nativo e Canais operacionais integrados sobre a main649835f, preservando os três commits remotos posteriores à25. Configuração Lovable2.28.0 mantida, lock npm reconciliado e lock Bun harmonizado. Correções upstream autorizadas de dependências, sem fork/waiver/CI enfraquecido; auditorias npm/Bun completas e de produção sem alertas no registro consultado.
+
+Validação local: **4.655 testes/147 arquivos**, tipos/lint/build aprovados; **91 checks/76 Axe** sem violações detectadas e32 HTML/25assets sem erros. Testes de navegador com fixtures externas, não homologação de contas reais. As pendências de segurança abaixo pertencem aos encerramentos históricos; consulte a documentação atual antes de planejar publicação.
+
+Nenhuma alteração de banco/ambiente/secrets ou publicação social. Atualização Git pode acionar automações existentes; não é confirmação de publicação no Lovable. [Escopo e validação](./docs/PUBLICACAO_RODADA_29.md).
+
+## [Rodada 26 — Digital Twin pessoal, local não publicada] — 2026-11-12
+
+- Consumidor Twin do Brain Lab migrado para superfície/API pessoal dedicada; removidos prefill durante render condicionado a work_style e coerção de horas vazias para0.
+- Nove campos opcionais por conta+workspace, inclusive viewer próprio; array por item sem split de vírgula, null/[]/texto vazio/zero distintos. Somente diferenças explícitas são enviadas; legados não alterados e inferred/observations originais preservados.
+- Escolher editar→revisar→consentir→salvar; GET/erros/vazio/stale honestos. INSERT após ausência ou UPDATE com base integral/preflight e CAS ID/ator/workspace/version/updated_at, recibo integral, data DB/precisão preservadas e no-op sem escrita.
+- Draft/recibo/flags temporários no runtime; sem autosave/retry POST/upsert/delete/evento Brain/IA/recálculo oculto. Incerteza exige leitura deliberada+humano e abandono sem replay; navegação/respostas tardias isolam contextos e revogam consentimento.
+- PT/EN87folhas por idioma, h2/h3/labels/foco, teclado e320/1280px. Revisão visual encontrou header móvel estreito; layout empilhado corrigido e gates/build/todas suítes de navegador repetidos no mesmo código final.
+- **4.456 testes/143arquivos (400 novos/7suítes),133checks/109Axe,30HTML/25assets** locais.61POSTs sintéticos (22Twin/39Skills), nenhum serviço/banco/provedor real homologado.
+- Base publicada registrada25/7134bbc, não reconsultada26; rodada26 local.625src baseline restantes,31migrations, API legada/outros cinco painéis e ambiente/deps/locks/CI preservados. Sete moderados dev pendentes, produção observada0, sem waiver/aceite.
+- Sem conector/push/deploy/alteração de banco/env/políticas. [Método e limites](./docs/QA_DIGITAL_TWIN_RODADA_26.md).
+
 ## [Integração GitHub25 — melhorias até a rodada24] — 2026-11-12
 
 - Reunido o projeto completo18–24 sobre a base703f93c para `main`/Lovable; Dashboard/Brain15–16 já estão na base, sem duplicar patches ou publicar só o laboratório.

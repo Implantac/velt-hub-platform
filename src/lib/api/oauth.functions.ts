@@ -4,6 +4,11 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { getProvider, listProviders } from "@/lib/oauth/providers.server";
 import {
+  assertOAuthProviderConfigured,
+  buildOAuthCallbackUri,
+  inspectOAuthConfiguration,
+} from "@/lib/oauth/configuration.server";
+import {
   signState,
   verifyState,
   stateCookieName,
@@ -15,48 +20,20 @@ import { throwIfError } from "./_supabase";
 import { requireWorkspaceRole, assertBrandInWorkspace } from "./_workspace";
 import { WORKSPACE_MANAGE_ROLES } from "@/lib/workspace/permissions";
 
-/**
- * Build the OAuth callback URL server-side. Never trust a client-supplied
- * redirect URI — that would rely entirely on the provider's redirect-URI
- * allowlist for safety and widen the attack surface if the provider app
- * is ever loosely configured.
- *
- * Resolution order:
- *   1. process.env.APP_ORIGIN (REQUIRED in production/staging)
- *   2. Incoming request URL origin (local dev only — forwarded proxy
- *      headers are NOT trusted, since they can be forged when no trusted
- *      reverse proxy strips them).
- *
- * If APP_ORIGIN is unset in production, we hard-fail rather than risk
- * embedding an attacker-influenced host into the signed OAuth state.
- */
-function buildCallbackUri(provider: string): string {
-  const configured = process.env.APP_ORIGIN?.replace(/\/$/, "");
-  if (configured) {
-    const origin = new URL(configured);
-    if (
-      !["https:", "http:"].includes(origin.protocol) ||
-      origin.username ||
-      origin.password ||
-      origin.pathname !== "/" ||
-      origin.search ||
-      origin.hash ||
-      (process.env.NODE_ENV === "production" && origin.protocol !== "https:")
-    )
-      throw new Error("APP_ORIGIN must be a trusted origin (HTTPS in production)");
-    return `${origin.origin}/api/public/oauth/callback/${provider}`;
-  }
-
-  const env = process.env.NODE_ENV ?? "development";
-  if (env === "production") {
-    throw new Error("APP_ORIGIN must be configured in production for OAuth callbacks");
-  }
-
-  // Local dev fallback — derive from the request URL only (no forwarded headers).
-  const req = getRequest();
-  const url = new URL(req.url);
-  return `${url.origin}/api/public/oauth/callback/${provider}`;
-}
+/** Read-only, administrator-scoped configuration. This does not validate provider credentials. */
+export const getOAuthConfiguration = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => z.object({ workspaceId: z.string().uuid() }).strict().parse(input))
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    await requireWorkspaceRole(supabase, data.workspaceId, userId, WORKSPACE_MANAGE_ROLES);
+    return inspectOAuthConfiguration({
+      workspaceId: data.workspaceId,
+      actorId: userId,
+      env: process.env,
+      requestUrl: getRequest().url,
+    });
+  });
 
 /**
  * Returns the URL the user must visit to authorize the connection.
@@ -85,6 +62,8 @@ export const startOAuthConnect = createServerFn({ method: "POST" })
     await assertBrandInWorkspace(supabase, data.workspaceId, data.brandId);
 
     const provider = getProvider(data.provider);
+    const requestUrl = getRequest().url;
+    assertOAuthProviderConfigured(data.provider, process.env, requestUrl);
     let brandId = data.brandId ?? null;
     if (data.channelId) {
       const { data: target, error: targetError } = await supabase
@@ -99,7 +78,7 @@ export const startOAuthConnect = createServerFn({ method: "POST" })
       brandId = data.brandId ?? target.brand_id;
       await assertBrandInWorkspace(supabase, data.workspaceId, brandId ?? undefined);
     }
-    const redirectUri = buildCallbackUri(data.provider);
+    const redirectUri = buildOAuthCallbackUri(data.provider, process.env, requestUrl);
     const state = signState({
       workspaceId: data.workspaceId,
       userId,
